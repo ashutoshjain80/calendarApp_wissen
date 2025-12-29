@@ -11,6 +11,10 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.time.temporal.WeekFields;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public class CalendarService {
 
@@ -34,7 +38,7 @@ public class CalendarService {
         return root;
     }
 
-  public GridPane buildMonth(LocalDate monthDate) {
+ public GridPane buildMonth(LocalDate monthDate) {
 
     GridPane grid = new GridPane();
     grid.setHgap(5);
@@ -47,6 +51,7 @@ public class CalendarService {
 
     // ===== Day Headers (Mon–Sun) =====
     DayOfWeek[] days = {
+    
             DayOfWeek.MONDAY,
             DayOfWeek.TUESDAY,
             DayOfWeek.WEDNESDAY,
@@ -54,6 +59,7 @@ public class CalendarService {
             DayOfWeek.FRIDAY,
             DayOfWeek.SATURDAY,
             DayOfWeek.SUNDAY
+            
     };
 
     for (int i = 0; i < 7; i++) {
@@ -73,8 +79,26 @@ public class CalendarService {
                     .collect(Collectors.toMap(
                             Holiday::getDate,
                             h -> h,
-                            (h1, h2) -> h1 // safe merge
+                            (h1, h2) -> h1
                     ));
+
+    // ===== Compute vacation weeks (>= 2 holidays in same week) =====
+    WeekFields weekFields = WeekFields.of(Locale.getDefault());
+
+    Map<Integer, Long> holidayCountByWeek =
+            holidayMap.keySet()
+                    .stream()
+                    .collect(Collectors.groupingBy(
+                            d -> d.get(weekFields.weekOfWeekBasedYear()),
+                            Collectors.counting()
+                    ));
+
+    Set<Integer> vacationWeeks =
+            holidayCountByWeek.entrySet()
+                    .stream()
+                    .filter(e -> e.getValue() >= 2)
+                    .map(Map.Entry::getKey)
+                    .collect(Collectors.toSet());
 
     // ===== Positioning =====
     int startCol = start.getDayOfWeek().getValue() - 1; // Monday = 0
@@ -85,6 +109,8 @@ public class CalendarService {
     for (int day = 1; day <= monthDate.lengthOfMonth(); day++) {
 
         LocalDate date = monthDate.withDayOfMonth(day);
+        int weekNumber = date.get(weekFields.weekOfWeekBasedYear());
+
         Label dayCell = new Label(String.valueOf(day));
         dayCell.setMinSize(32, 32);
         dayCell.setAlignment(Pos.CENTER);
@@ -96,11 +122,21 @@ public class CalendarService {
                 "-fx-background-radius: 4;"
         );
 
-        // 🔴 Holiday highlight (Jollyday)
+        // 🌿 Vacation week highlight (light green)
+        if (vacationWeeks.contains(weekNumber)) {
+            dayCell.setStyle(
+                    "-fx-background-color: #E8F5E9;" +
+                    "-fx-border-color: lightgray;" +
+                    "-fx-border-radius: 4;" +
+                    "-fx-background-radius: 4;"
+            );
+        }
+
+        // 🔴 Holiday highlight (overrides week highlight)
         if (holidayMap.containsKey(date)) {
             Holiday holiday = holidayMap.get(date);
             dayCell.setStyle(
-                    "-fx-background-color: #D32F2F;" + // red
+                    "-fx-background-color: #D32F2F;" +
                     "-fx-text-fill: white;" +
                     "-fx-font-weight: bold;" +
                     "-fx-border-radius: 4;" +
@@ -108,10 +144,10 @@ public class CalendarService {
             );
             Tooltip.install(dayCell, new Tooltip(holiday.getName()));
         }
-        // 🔵 Today highlight (only if NOT a holiday)
+        // 🔵 Today highlight (if not a holiday)
         else if (date.equals(LocalDate.now())) {
             dayCell.setStyle(
-                    "-fx-background-color: #1976D2;" + // blue
+                    "-fx-background-color: #1976D2;" +
                     "-fx-text-fill: white;" +
                     "-fx-font-weight: bold;" +
                     "-fx-border-radius: 4;" +
